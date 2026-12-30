@@ -36,7 +36,7 @@ class MidiBridgeManager(
         val BLE_MIDI_SERVICE_UUID: ParcelUuid =
             ParcelUuid.fromString("03B80E5A-EDE8-4B33-A751-6CE34EC4C700")
         private val KNOWN_PEDAL_KEYWORDS = listOf(
-            "chocolate", "footctrl", "mvave", "m-vave", "midi", "cuvave"
+            "chocolate", "footctrl", "mvave", "m-vave", "cuvave"
         )
         private const val BLE_SCAN_DURATION_MS = 6000L
     }
@@ -141,9 +141,16 @@ class MidiBridgeManager(
 
     fun refreshDevices() {
         refreshSystemMidiDevices()
-        if (openPort == null) {
+        if (openPort == null && openingBleAddresses.isEmpty()) {
             tryBondedBleMidiDevices()
-            startBleMidiScan()
+            if (openPort == null && openingBleAddresses.isEmpty()) {
+                // Delay BLE MIDI scan slightly so it doesn't collide with Spark BLE scan at startup
+                handler.postDelayed({
+                    if (isStarted && openPort == null && openingBleAddresses.isEmpty()) {
+                        startBleMidiScan()
+                    }
+                }, 4500L)
+            }
         }
     }
 
@@ -201,6 +208,7 @@ class MidiBridgeManager(
                         discoveredBleDevices[addr] = btDevice
                         onLog("Found paired pedal: $name ($addr)")
                         openBleMidiDevice(btDevice)
+                        break
                     }
                 }
             }
