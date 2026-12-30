@@ -134,6 +134,7 @@ class MidiBridgeManager(
     }
 
     fun setSelectedDevice(label: String) {
+        if (label == selectedDeviceLabel && openPort != null) return
         selectedDeviceLabel = label
         closeCurrentPort()
         connectMatchingDevice()
