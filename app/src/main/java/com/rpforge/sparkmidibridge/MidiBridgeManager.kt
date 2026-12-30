@@ -222,10 +222,15 @@ class MidiBridgeManager(
             .build()
 
         // Scan without restrictive filter so pedals that omit UUID in primary adv packet still match
-        scanner.startScan(emptyList<ScanFilter>(), settings, bleScanCallback)
-        handler.postDelayed({
-            stopBleMidiScan()
-        }, BLE_SCAN_DURATION_MS)
+        try {
+            scanner.startScan(emptyList<ScanFilter>(), settings, bleScanCallback)
+            handler.postDelayed({
+                stopBleMidiScan()
+            }, BLE_SCAN_DURATION_MS)
+        } catch (e: Exception) {
+            isBleScanning = false
+            onLog("BLE MIDI scan error: ${e.message}")
+        }
     }
 
     private fun stopBleMidiScan() {
@@ -268,29 +273,34 @@ class MidiBridgeManager(
         val label = "[BLE] ${btDevice.name ?: addr}"
         onLog("Opening BLE MIDI: $label...")
 
-        mgr.openBluetoothDevice(btDevice, { device ->
+        try {
+            mgr.openBluetoothDevice(btDevice, { device ->
+                openingBleAddresses.remove(addr)
+                if (device == null) {
+                    onLog("Could not open BLE MIDI: $label")
+                    return@openBluetoothDevice
+                }
+                val port = device.openOutputPort(0)
+                if (port == null) {
+                    device.close()
+                    onLog("No MIDI output port on: $label")
+                    return@openBluetoothDevice
+                }
+
+                closeCurrentPort()
+                openDevice = device
+                openPort = port
+                activeDeviceLabel = label
+                port.connect(receiver)
+
+                onLog("Linked $label")
+                onPedalStatusChanged(true, "PEDAL: LINKED")
+                refreshSystemMidiDevices()
+            }, handler)
+        } catch (e: Exception) {
             openingBleAddresses.remove(addr)
-            if (device == null) {
-                onLog("Could not open BLE MIDI: $label")
-                return@openBluetoothDevice
-            }
-            val port = device.openOutputPort(0)
-            if (port == null) {
-                device.close()
-                onLog("No MIDI output port on: $label")
-                return@openBluetoothDevice
-            }
-
-            closeCurrentPort()
-            openDevice = device
-            openPort = port
-            activeDeviceLabel = label
-            port.connect(receiver)
-
-            onLog("Linked $label")
-            onPedalStatusChanged(true, "PEDAL: LINKED")
-            refreshSystemMidiDevices()
-        }, handler)
+            onLog("BLE MIDI open error: ${e.message}")
+        }
     }
 
     private fun connectMatchingDevice() {
