@@ -182,7 +182,7 @@ class MidiBridgeManager(
             closeCurrentPort()
         }
 
-        if (openPort == null) {
+        if (openPort == null && openingBleAddresses.isEmpty()) {
             connectMatchingDevice()
         }
     }
@@ -318,30 +318,35 @@ class MidiBridgeManager(
         val (label, info) = targetEntry
         val mgr = midiManager ?: return
 
-        mgr.openDevice(info, { device ->
-            if (device == null) {
-                onLog("Failed to open MIDI device: $label")
-                onPedalStatusChanged(false, "PEDAL: DISCONNECTED")
-                return@openDevice
-            }
+        try {
+            mgr.openDevice(info, { device ->
+                if (device == null) {
+                    onLog("Failed to open MIDI device: $label")
+                    onPedalStatusChanged(false, "PEDAL: DISCONNECTED")
+                    return@openDevice
+                }
 
-            val port = device.openOutputPort(0)
-            if (port == null) {
-                device.close()
-                onLog("Failed to open MIDI port 0 on: $label")
-                onPedalStatusChanged(false, "PEDAL: DISCONNECTED")
-                return@openDevice
-            }
+                val port = device.openOutputPort(0)
+                if (port == null) {
+                    device.close()
+                    onLog("Failed to open MIDI port 0 on: $label")
+                    onPedalStatusChanged(false, "PEDAL: DISCONNECTED")
+                    return@openDevice
+                }
 
-            closeCurrentPort()
-            openDevice = device
-            openPort = port
-            activeDeviceLabel = label
-            port.connect(receiver)
+                closeCurrentPort()
+                openDevice = device
+                openPort = port
+                activeDeviceLabel = label
+                port.connect(receiver)
 
-            onLog("Linked $label")
-            onPedalStatusChanged(true, "PEDAL: LINKED")
-        }, handler)
+                onLog("Linked $label")
+                onPedalStatusChanged(true, "PEDAL: LINKED")
+            }, handler)
+        } catch (e: Exception) {
+            onLog("MIDI open error: ${e.message}")
+            onPedalStatusChanged(false, "PEDAL: DISCONNECTED")
+        }
     }
 
     private fun closeCurrentPort() {
