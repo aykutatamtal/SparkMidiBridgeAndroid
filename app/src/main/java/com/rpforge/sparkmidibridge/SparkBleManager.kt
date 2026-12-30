@@ -98,16 +98,23 @@ class SparkBleManager(
             .setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY)
             .build()
 
-        leScanner.startScan(null, settings, scanCallback)
-        handler.postDelayed({
-            if (isScanning) {
-                stopScan()
-                if (!isConnectingOrConnected) {
-                    onStatusChanged(SparkStatus.DISCONNECTED, "SPARK: DISCONNECTED")
-                    scheduleNextScan(SCAN_INTERVAL_MS)
+        try {
+            leScanner.startScan(null, settings, scanCallback)
+            handler.postDelayed({
+                if (isScanning) {
+                    stopScan()
+                    if (!isConnectingOrConnected) {
+                        onStatusChanged(SparkStatus.DISCONNECTED, "SPARK: DISCONNECTED")
+                        scheduleNextScan(SCAN_INTERVAL_MS)
+                    }
                 }
-            }
-        }, SCAN_DURATION_MS)
+            }, SCAN_DURATION_MS)
+        } catch (e: Exception) {
+            isScanning = false
+            onLog("Spark scan error: ${e.message}")
+            onStatusChanged(SparkStatus.DISCONNECTED, "SPARK: DISCONNECTED")
+            scheduleNextScan(SCAN_INTERVAL_MS)
+        }
     }
 
     private fun stopScan() {
@@ -149,8 +156,15 @@ class SparkBleManager(
     }
 
     private fun connectToDevice(device: BluetoothDevice) {
-        gatt?.close()
-        gatt = device.connectGatt(context, false, gattCallback, BluetoothDevice.TRANSPORT_LE)
+        try {
+            gatt?.close()
+            gatt = device.connectGatt(context, false, gattCallback, BluetoothDevice.TRANSPORT_LE)
+        } catch (e: Exception) {
+            isConnectingOrConnected = false
+            onLog("Spark connect error: ${e.message}")
+            onStatusChanged(SparkStatus.DISCONNECTED, "SPARK: DISCONNECTED")
+            scheduleNextScan(3000L)
+        }
     }
 
     private fun disconnect() {
