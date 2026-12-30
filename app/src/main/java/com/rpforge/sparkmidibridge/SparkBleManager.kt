@@ -222,6 +222,7 @@ class SparkBleManager(
             }
 
             writeCharacteristic = foundWrite
+            onLog("Spark write props=${foundWrite.properties}")
 
             if (foundNotify != null) {
                 gatt.setCharacteristicNotification(foundNotify, true)
@@ -242,6 +243,36 @@ class SparkBleManager(
                 onStatusChanged(SparkStatus.ONLINE, "$detectedModelName: ONLINE")
                 onLog("Connection established with $detectedModelName.")
             }
+        }
+
+        override fun onCharacteristicWrite(
+            gatt: BluetoothGatt,
+            characteristic: BluetoothGattCharacteristic,
+            status: Int
+        ) {
+            if (status != BluetoothGatt.GATT_SUCCESS) {
+                onLog("GATT write callback error: status=$status")
+            }
+        }
+
+        @Deprecated("Deprecated in Java")
+        override fun onCharacteristicChanged(
+            gatt: BluetoothGatt,
+            characteristic: BluetoothGattCharacteristic
+        ) {
+            @Suppress("DEPRECATION")
+            val data = characteristic.value ?: return
+            val hex = data.joinToString(" ") { "%02X".format(it) }
+            onLog("Spark RX: $hex")
+        }
+
+        override fun onCharacteristicChanged(
+            gatt: BluetoothGatt,
+            characteristic: BluetoothGattCharacteristic,
+            value: ByteArray
+        ) {
+            val hex = value.joinToString(" ") { "%02X".format(it) }
+            onLog("Spark RX: $hex")
         }
     }
 
@@ -290,6 +321,9 @@ class SparkBleManager(
         } else {
             BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT
         }
+
+        val hex = packet.joinToString(" ") { "%02X".format(it) }
+        onLog("TX (type=$writeType): $hex")
 
         try {
             val ok = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
