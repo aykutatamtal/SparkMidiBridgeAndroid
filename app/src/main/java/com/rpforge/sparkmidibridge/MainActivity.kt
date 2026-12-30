@@ -38,7 +38,7 @@ class MainActivity : AppCompatActivity() {
     private val midiMap = mutableMapOf<String, String>() // midiKey -> "PRESET 1".."PRESET 4"
     private var learnTarget: String? = null
     private var deviceList = listOf("Auto-detect")
-    private var suppressSpinnerEvent = false
+    private var currentSpinnerSelection = "Auto-detect"
 
     companion object {
         private const val PREFS_NAME = "spark_config"
@@ -106,12 +106,15 @@ class MainActivity : AppCompatActivity() {
             context = this,
             onDevicesChanged = { devices ->
                 runOnUiThread {
+                    if (devices == deviceList) return@runOnUiThread
                     deviceList = devices
-                    suppressSpinnerEvent = true
                     val adapter = ArrayAdapter(this, android.R.layout.simple_spinner_item, devices)
                     adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
                     midiSpinner.adapter = adapter
-                    suppressSpinnerEvent = false
+                    val idx = devices.indexOf(currentSpinnerSelection)
+                    if (idx >= 0) {
+                        midiSpinner.setSelection(idx, false)
+                    }
                 }
             },
             onPedalStatusChanged = { linked, text ->
@@ -128,8 +131,11 @@ class MainActivity : AppCompatActivity() {
 
         midiSpinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
             override fun onItemSelected(parent: AdapterView<*>?, view: View?, pos: Int, id: Long) {
-                if (suppressSpinnerEvent || pos < 0 || pos >= deviceList.size) return
-                midiManager.setSelectedDevice(deviceList[pos])
+                if (pos < 0 || pos >= deviceList.size) return
+                val chosen = deviceList[pos]
+                if (chosen == currentSpinnerSelection) return
+                currentSpinnerSelection = chosen
+                midiManager.setSelectedDevice(chosen)
             }
 
             override fun onNothingSelected(parent: AdapterView<*>?) {}
