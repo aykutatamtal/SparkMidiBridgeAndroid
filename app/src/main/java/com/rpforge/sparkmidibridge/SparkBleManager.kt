@@ -130,7 +130,7 @@ class SparkBleManager(
         override fun onScanResult(callbackType: Int, result: ScanResult) {
             if (!isRunning || isConnectingOrConnected) return
             val device = result.device ?: return
-            val name = device.name ?: ""
+            val name = device.name ?: result.scanRecord?.deviceName ?: ""
             val addr = device.address?.uppercase() ?: ""
 
             val isSparkName = name.lowercase().contains("spark")
