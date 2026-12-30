@@ -58,6 +58,7 @@ class SparkBleManager(
     private var isGoOrMini = false
     private var detectedModelName = "SPARK"
     private var seq = 0
+    private var maxWriteChunk = 20
 
     fun start() {
         if (isRunning) return
@@ -182,7 +183,10 @@ class SparkBleManager(
         override fun onConnectionStateChange(gatt: BluetoothGatt, status: Int, newState: Int) {
             if (newState == BluetoothProfile.STATE_CONNECTED) {
                 seq = 0
-                gatt.discoverServices()
+                maxWriteChunk = 20
+                if (!gatt.requestMtu(512)) {
+                    gatt.discoverServices()
+                }
             } else if (newState == BluetoothProfile.STATE_DISCONNECTED) {
                 handler.post {
                     disconnect()
@@ -191,6 +195,14 @@ class SparkBleManager(
                     scheduleNextScan(2000L)
                 }
             }
+        }
+
+        override fun onMtuChanged(gatt: BluetoothGatt, mtu: Int, status: Int) {
+            if (status == BluetoothGatt.GATT_SUCCESS && mtu > 23) {
+                maxWriteChunk = mtu - 3
+            }
+            onLog("Spark MTU=$mtu (chunk=$maxWriteChunk)")
+            gatt.discoverServices()
         }
 
         override fun onServicesDiscovered(gatt: BluetoothGatt, status: Int) {
@@ -326,21 +338,35 @@ class SparkBleManager(
         onLog("TX (type=$writeType): $hex")
 
         try {
-            val ok = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                currentGatt.writeCharacteristic(
-                    char,
-                    packet,
-                    writeType
-                ) == BluetoothGatt.GATT_SUCCESS
-            } else {
-                @Suppress("DEPRECATION")
-                char.value = packet
-                @Suppress("DEPRECATION")
-                char.writeType = writeType
-                @Suppress("DEPRECATION")
-                currentGatt.writeCharacteristic(char)
+            var offset = 0
+            var allOk = true
+            while (offset < packet.size) {
+                val end = minOf(offset + maxWriteChunk, packet.size)
+                val chunk = packet.copyOfRange(offset, end)
+                val ok = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    currentGatt.writeCharacteristic(
+                        char,
+                        chunk,
+                        writeType
+                    ) == BluetoothGatt.GATT_SUCCESS
+                } else {
+                    @Suppress("DEPRECATION")
+                    char.value = chunk
+                    @Suppress("DEPRECATION")
+                    char.writeType = writeType
+                    @Suppress("DEPRECATION")
+                    currentGatt.writeCharacteristic(char)
+                }
+                if (!ok) {
+                    allOk = false
+                    break
+                }
+                offset = end
+                if (offset < packet.size) {
+                    Thread.sleep(15)
+                }
             }
-            if (ok) {
+            if (allOk) {
                 onLog("Action: PRESET ${presetIndex + 1} -> Sent")
             } else {
                 onLog("Send Error: GATT write returned false")
