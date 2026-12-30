@@ -280,22 +280,29 @@ class SparkBleManager(
             0x01,
             0x38,
             0x00,
+            0x00,
             presetIndex.toByte()
         )
         val packet = buildSparkPacket(payload)
+
+        val writeType = if ((char.properties and BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE) != 0) {
+            BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE
+        } else {
+            BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT
+        }
 
         try {
             val ok = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 currentGatt.writeCharacteristic(
                     char,
                     packet,
-                    BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE
+                    writeType
                 ) == BluetoothGatt.GATT_SUCCESS
             } else {
                 @Suppress("DEPRECATION")
                 char.value = packet
                 @Suppress("DEPRECATION")
-                char.writeType = BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE
+                char.writeType = writeType
                 @Suppress("DEPRECATION")
                 currentGatt.writeCharacteristic(char)
             }
