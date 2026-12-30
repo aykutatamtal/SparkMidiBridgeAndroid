@@ -1,5 +1,14 @@
 package com.rpforge.sparkmidibridge
 
+import android.annotation.SuppressLint
+import android.bluetooth.BluetoothAdapter
+import android.bluetooth.BluetoothDevice
+import android.bluetooth.BluetoothManager
+import android.bluetooth.le.BluetoothLeScanner
+import android.bluetooth.le.ScanCallback
+import android.bluetooth.le.ScanFilter
+import android.bluetooth.le.ScanResult
+import android.bluetooth.le.ScanSettings
 import android.content.Context
 import android.media.midi.MidiDevice
 import android.media.midi.MidiDeviceInfo
@@ -9,11 +18,13 @@ import android.media.midi.MidiReceiver
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.ParcelUuid
 
 /**
- * Discovers USB and Bluetooth MIDI input devices on Android via MidiManager,
- * opens their output ports, and forwards normalized MIDI messages to the bridge.
+ * Discovers USB and Bluetooth (BLE) MIDI input devices on Android via MidiManager,
+ * opens BLE MIDI devices via openBluetoothDevice, and forwards normalized MIDI messages.
  */
+@SuppressLint("MissingPermission")
 class MidiBridgeManager(
     private val context: Context,
     private val onDevicesChanged: (List<String>) -> Unit,
@@ -21,22 +32,40 @@ class MidiBridgeManager(
     private val onMidiMessage: (String) -> Unit,
     private val onLog: (String) -> Unit
 ) {
+    companion object {
+        val BLE_MIDI_SERVICE_UUID: ParcelUuid =
+            ParcelUuid.fromString("03B80E5A-EDE8-4B33-A751-6CE34EC4C700")
+        private val KNOWN_PEDAL_KEYWORDS = listOf(
+            "chocolate", "footctrl", "mvave", "m-vave", "midi", "cuvave"
+        )
+        private const val BLE_SCAN_DURATION_MS = 6000L
+    }
+
     private val handler = Handler(Looper.getMainLooper())
     private val midiManager: MidiManager? =
         context.getSystemService(Context.MIDI_SERVICE) as? MidiManager
+    private val bluetoothManager: BluetoothManager? =
+        context.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager
+    private val bluetoothAdapter: BluetoothAdapter?
+        get() = bluetoothManager?.adapter
+    private val bleScanner: BluetoothLeScanner?
+        get() = bluetoothAdapter?.bluetoothLeScanner
 
     private val availableDevices = mutableMapOf<String, MidiDeviceInfo>()
+    private val discoveredBleDevices = mutableMapOf<String, BluetoothDevice>() // address -> device
+    private val openingBleAddresses = mutableSetOf<String>()
+
     private var selectedDeviceLabel: String = "Auto-detect"
     private var activeDeviceLabel: String? = null
     private var openDevice: MidiDevice? = null
     private var openPort: MidiOutputPort? = null
     private var isStarted = false
+    private var isBleScanning = false
 
     private val receiver = object : MidiReceiver() {
         override fun onSend(msg: ByteArray, offset: Int, count: Int, timestamp: Long) {
             if (count <= 0) return
             val status = msg[offset].toInt() and 0xFF
-            // Ignore MIDI clock / active sensing / system real-time messages
             if (status >= 0xF8) return
 
             val type = status and 0xF0
@@ -46,15 +75,12 @@ class MidiBridgeManager(
 
             val key = when (type) {
                 0xC0 -> "CH$channel PC $data1"
-                0xB0 -> {
-                    // Ignore CC release (value 0) if it's a momentary switch, or keep exact value
-                    "CH$channel CC $data1 ($data2)"
-                }
+                0xB0 -> "CH$channel CC $data1 ($data2)"
                 0x90 -> {
-                    if (data2 == 0) return // Note-on with velocity 0 is Note-off
+                    if (data2 == 0) return
                     "CH$channel NOTE $data1"
                 }
-                0x80 -> return // Ignore Note-off
+                0x80 -> return
                 else -> "RAW ${status.toString(16).uppercase()}:$data1:$data2"
             }
 
@@ -66,11 +92,11 @@ class MidiBridgeManager(
 
     private val deviceCallback = object : MidiManager.DeviceCallback() {
         override fun onDeviceAdded(device: MidiDeviceInfo) {
-            refreshDevices()
+            refreshSystemMidiDevices()
         }
 
         override fun onDeviceRemoved(device: MidiDeviceInfo) {
-            refreshDevices()
+            refreshSystemMidiDevices()
         }
     }
 
@@ -99,6 +125,7 @@ class MidiBridgeManager(
     fun stop() {
         if (!isStarted) return
         isStarted = false
+        stopBleMidiScan()
         try {
             midiManager?.unregisterDeviceCallback(deviceCallback)
         } catch (_: Exception) {
@@ -113,6 +140,14 @@ class MidiBridgeManager(
     }
 
     fun refreshDevices() {
+        refreshSystemMidiDevices()
+        if (openPort == null) {
+            tryBondedBleMidiDevices()
+            startBleMidiScan()
+        }
+    }
+
+    private fun refreshSystemMidiDevices() {
         val mgr = midiManager ?: return
         availableDevices.clear()
 
@@ -150,6 +185,112 @@ class MidiBridgeManager(
         if (openPort == null) {
             connectMatchingDevice()
         }
+    }
+
+    private fun tryBondedBleMidiDevices() {
+        val adapter = bluetoothAdapter ?: return
+        if (!adapter.isEnabled) return
+        try {
+            val bonded = adapter.bondedDevices ?: return
+            for (btDevice in bonded) {
+                val name = btDevice.name ?: continue
+                val lower = name.lowercase()
+                if (KNOWN_PEDAL_KEYWORDS.any { lower.contains(it) }) {
+                    val addr = btDevice.address ?: continue
+                    if (!openingBleAddresses.contains(addr) && openPort == null) {
+                        discoveredBleDevices[addr] = btDevice
+                        onLog("Found paired pedal: $name ($addr)")
+                        openBleMidiDevice(btDevice)
+                    }
+                }
+            }
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun startBleMidiScan() {
+        val adapter = bluetoothAdapter
+        val scanner = bleScanner
+        if (adapter == null || !adapter.isEnabled || scanner == null) return
+        if (isBleScanning) return
+
+        isBleScanning = true
+        onLog("Scanning for BLE MIDI pedals...")
+
+        val settings = ScanSettings.Builder()
+            .setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY)
+            .build()
+
+        // Scan without restrictive filter so pedals that omit UUID in primary adv packet still match
+        scanner.startScan(emptyList<ScanFilter>(), settings, bleScanCallback)
+        handler.postDelayed({
+            stopBleMidiScan()
+        }, BLE_SCAN_DURATION_MS)
+    }
+
+    private fun stopBleMidiScan() {
+        if (!isBleScanning) return
+        isBleScanning = false
+        try {
+            bleScanner?.stopScan(bleScanCallback)
+        } catch (_: Exception) {
+        }
+    }
+
+    private val bleScanCallback = object : ScanCallback() {
+        override fun onScanResult(callbackType: Int, result: ScanResult) {
+            if (!isStarted || openPort != null) return
+            val btDevice = result.device ?: return
+            val addr = btDevice.address ?: return
+            if (openingBleAddresses.contains(addr)) return
+
+            val serviceUuids = result.scanRecord?.serviceUuids.orEmpty()
+            val hasMidiService = serviceUuids.any { it == BLE_MIDI_SERVICE_UUID }
+            val name = btDevice.name ?: result.scanRecord?.deviceName ?: ""
+            val lower = name.lowercase()
+            val matchesName = KNOWN_PEDAL_KEYWORDS.any { lower.contains(it) }
+
+            if (!hasMidiService && !matchesName) return
+
+            stopBleMidiScan()
+            discoveredBleDevices[addr] = btDevice
+            onLog("Found BLE MIDI pedal: ${name.ifEmpty { addr }}")
+            openBleMidiDevice(btDevice)
+        }
+    }
+
+    private fun openBleMidiDevice(btDevice: BluetoothDevice) {
+        val mgr = midiManager ?: return
+        val addr = btDevice.address ?: return
+        if (openingBleAddresses.contains(addr) || openPort != null) return
+        openingBleAddresses.add(addr)
+
+        val label = "[BLE] ${btDevice.name ?: addr}"
+        onLog("Opening BLE MIDI: $label...")
+
+        mgr.openBluetoothDevice(btDevice, { device ->
+            openingBleAddresses.remove(addr)
+            if (device == null) {
+                onLog("Could not open BLE MIDI: $label")
+                return@openBluetoothDevice
+            }
+            val port = device.openOutputPort(0)
+            if (port == null) {
+                device.close()
+                onLog("No MIDI output port on: $label")
+                return@openBluetoothDevice
+            }
+
+            closeCurrentPort()
+            openDevice = device
+            openPort = port
+            activeDeviceLabel = label
+            port.connect(receiver)
+
+            onLog("Linked $label")
+            onPedalStatusChanged(true, "PEDAL: LINKED")
+            refreshSystemMidiDevices()
+        }, handler)
     }
 
     private fun connectMatchingDevice() {
