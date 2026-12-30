@@ -87,15 +87,17 @@ class MainActivity : AppCompatActivity() {
         sparkManager = SparkBleManager(
             context = this,
             onStatusChanged = { status, text ->
-                sparkStatusLbl.text = text
-                sparkStatusLbl.setTextColor(
-                    when (status) {
-                        SparkBleManager.SparkStatus.ONLINE -> Color.parseColor("#27AE60")
-                        SparkBleManager.SparkStatus.SCANNING,
-                        SparkBleManager.SparkStatus.CONNECTING -> Color.parseColor("#F39C12")
-                        SparkBleManager.SparkStatus.DISCONNECTED -> Color.parseColor("#C0392B")
-                    }
-                )
+                runOnUiThread {
+                    sparkStatusLbl.text = text
+                    sparkStatusLbl.setTextColor(
+                        when (status) {
+                            SparkBleManager.SparkStatus.ONLINE -> Color.parseColor("#27AE60")
+                            SparkBleManager.SparkStatus.SCANNING,
+                            SparkBleManager.SparkStatus.CONNECTING -> Color.parseColor("#F39C12")
+                            SparkBleManager.SparkStatus.DISCONNECTED -> Color.parseColor("#C0392B")
+                        }
+                    )
+                }
             },
             onLog = { msg -> appendLog(msg) }
         )
@@ -103,20 +105,24 @@ class MainActivity : AppCompatActivity() {
         midiManager = MidiBridgeManager(
             context = this,
             onDevicesChanged = { devices ->
-                deviceList = devices
-                suppressSpinnerEvent = true
-                val adapter = ArrayAdapter(this, android.R.layout.simple_spinner_item, devices)
-                adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
-                midiSpinner.adapter = adapter
-                suppressSpinnerEvent = false
+                runOnUiThread {
+                    deviceList = devices
+                    suppressSpinnerEvent = true
+                    val adapter = ArrayAdapter(this, android.R.layout.simple_spinner_item, devices)
+                    adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
+                    midiSpinner.adapter = adapter
+                    suppressSpinnerEvent = false
+                }
             },
             onPedalStatusChanged = { linked, text ->
-                pedalStatusLbl.text = text
-                pedalStatusLbl.setTextColor(
-                    if (linked) Color.parseColor("#27AE60") else Color.parseColor("#C0392B")
-                )
+                runOnUiThread {
+                    pedalStatusLbl.text = text
+                    pedalStatusLbl.setTextColor(
+                        if (linked) Color.parseColor("#27AE60") else Color.parseColor("#C0392B")
+                    )
+                }
             },
-            onMidiMessage = { midiKey -> processMidiInput(midiKey) },
+            onMidiMessage = { midiKey -> runOnUiThread { processMidiInput(midiKey) } },
             onLog = { msg -> appendLog(msg) }
         )
 
@@ -174,8 +180,16 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun startBridge() {
-        sparkManager.start()
-        midiManager.start()
+        try {
+            sparkManager.start()
+        } catch (e: Exception) {
+            appendLog("Spark start error: ${e.message}")
+        }
+        try {
+            midiManager.start()
+        } catch (e: Exception) {
+            appendLog("MIDI start error: ${e.message}")
+        }
     }
 
     private fun startLearn(target: String, index: Int) {
@@ -249,7 +263,9 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun appendLog(msg: String) {
-        logText.append("$msg\n")
-        logScroll.post { logScroll.fullScroll(View.FOCUS_DOWN) }
+        runOnUiThread {
+            logText.append("$msg\n")
+            logScroll.post { logScroll.fullScroll(View.FOCUS_DOWN) }
+        }
     }
 }
