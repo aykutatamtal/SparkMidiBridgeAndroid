@@ -11,8 +11,8 @@ android {
         applicationId = "com.rpforge.sparkmidibridge"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.2.0-android"
+        versionCode = 2
+        versionName = "1.3.0-android"
     }
 
     buildTypes {

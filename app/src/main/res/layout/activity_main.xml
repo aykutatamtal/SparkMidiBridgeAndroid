@@ -5,7 +5,7 @@
     android:background="#F5F5F5"
     android:fitsSystemWindows="true"
     android:orientation="vertical"
-    android:padding="16dp">
+    android:padding="14dp">
 
     <TextView
         android:layout_width="match_parent"
@@ -19,9 +19,9 @@
     <TextView
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginBottom="12dp"
+        android:layout_marginBottom="10dp"
         android:gravity="center"
-        android:text="v1.2.0 Android"
+        android:text="v1.3.0 Android (Spark 2 Banks &amp; Looper)"
         android:textColor="#7F8C8D"
         android:textSize="12sp" />
 
@@ -61,169 +61,178 @@
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="10dp"
-        android:layout_marginBottom="12dp"
+        android:layout_marginTop="8dp"
+        android:layout_marginBottom="8dp"
         android:orientation="horizontal">
 
         <TextView
             android:id="@+id/pedalStatusLbl"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:layout_marginEnd="6dp"
+            android:layout_marginEnd="4dp"
             android:layout_weight="1"
             android:background="#FFFFFF"
             android:gravity="center"
-            android:padding="8dp"
+            android:padding="6dp"
             android:text="PEDAL: DISCONNECTED"
             android:textColor="#C0392B"
-            android:textSize="12sp"
+            android:textSize="11sp"
             android:textStyle="bold" />
 
         <TextView
             android:id="@+id/sparkStatusLbl"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:layout_marginStart="6dp"
+            android:layout_marginHorizontal="4dp"
             android:layout_weight="1"
             android:background="#FFFFFF"
             android:gravity="center"
-            android:padding="8dp"
+            android:padding="6dp"
             android:text="SPARK: DISCONNECTED"
             android:textColor="#C0392B"
-            android:textSize="12sp"
+            android:textSize="11sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/looperStatusLbl"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="4dp"
+            android:layout_weight="0.8"
+            android:background="#FFFFFF"
+            android:gravity="center"
+            android:padding="6dp"
+            android:text="LOOP: EMPTY"
+            android:textColor="#7F8C8D"
+            android:textSize="11sp"
             android:textStyle="bold" />
     </LinearLayout>
 
-    <!-- Preset 1..4 Cards -->
-    <LinearLayout
+    <!-- Scrollable Mapping List: Presets 1..8 + Looper Controls -->
+    <ScrollView
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
+        android:layout_height="0dp"
+        android:layout_weight="1.5"
         android:background="#FFFFFF"
-        android:orientation="vertical"
-        android:padding="10dp">
+        android:padding="8dp">
 
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:gravity="center_vertical"
-            android:orientation="horizontal"
-            android:paddingVertical="4dp">
-            <TextView
-                android:layout_width="80dp"
-                android:layout_height="wrap_content"
-                android:text="PRESET 1"
-                android:textColor="#333333"
-                android:textStyle="bold" />
-            <TextView
-                android:id="@+id/presetLbl1"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:text="Not set"
-                android:textColor="#7F8C8D" />
-            <Button
-                android:id="@+id/learnBtn1"
-                android:layout_width="wrap_content"
-                android:layout_height="38dp"
-                android:backgroundTint="#3498DB"
-                android:text="LEARN"
-                android:textColor="#FFFFFF"
-                android:textSize="12sp" />
-        </LinearLayout>
+            android:orientation="vertical">
 
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:gravity="center_vertical"
-            android:orientation="horizontal"
-            android:paddingVertical="4dp">
             <TextView
-                android:layout_width="80dp"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="PRESET 2"
-                android:textColor="#333333"
+                android:paddingBottom="4dp"
+                android:text="BANK A (PRESETS 1 - 4)"
+                android:textColor="#C0392B"
+                android:textSize="11sp"
                 android:textStyle="bold" />
-            <TextView
-                android:id="@+id/presetLbl2"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:text="Not set"
-                android:textColor="#7F8C8D" />
-            <Button
-                android:id="@+id/learnBtn2"
-                android:layout_width="wrap_content"
-                android:layout_height="38dp"
-                android:backgroundTint="#3498DB"
-                android:text="LEARN"
-                android:textColor="#FFFFFF"
-                android:textSize="12sp" />
-        </LinearLayout>
 
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:gravity="center_vertical"
-            android:orientation="horizontal"
-            android:paddingVertical="4dp">
-            <TextView
-                android:layout_width="80dp"
-                android:layout_height="wrap_content"
-                android:text="PRESET 3"
-                android:textColor="#333333"
-                android:textStyle="bold" />
-            <TextView
-                android:id="@+id/presetLbl3"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:text="Not set"
-                android:textColor="#7F8C8D" />
-            <Button
-                android:id="@+id/learnBtn3"
-                android:layout_width="wrap_content"
-                android:layout_height="38dp"
-                android:backgroundTint="#3498DB"
-                android:text="LEARN"
-                android:textColor="#FFFFFF"
-                android:textSize="12sp" />
-        </LinearLayout>
+            <!-- Preset 1..4 -->
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:orientation="horizontal" android:paddingVertical="2dp">
+                <TextView android:layout_width="95dp" android:layout_height="wrap_content" android:text="PRESET 1 (A1)" android:textColor="#333333" android:textSize="12sp" android:textStyle="bold" />
+                <TextView android:id="@+id/presetLbl1" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="Not set" android:textColor="#7F8C8D" android:textSize="12sp" />
+                <Button android:id="@+id/learnBtn1" android:layout_width="wrap_content" android:layout_height="34dp" android:backgroundTint="#3498DB" android:text="LEARN" android:textColor="#FFFFFF" android:textSize="11sp" />
+            </LinearLayout>
 
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:gravity="center_vertical"
-            android:orientation="horizontal"
-            android:paddingVertical="4dp">
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:orientation="horizontal" android:paddingVertical="2dp">
+                <TextView android:layout_width="95dp" android:layout_height="wrap_content" android:text="PRESET 2 (A2)" android:textColor="#333333" android:textSize="12sp" android:textStyle="bold" />
+                <TextView android:id="@+id/presetLbl2" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="Not set" android:textColor="#7F8C8D" android:textSize="12sp" />
+                <Button android:id="@+id/learnBtn2" android:layout_width="wrap_content" android:layout_height="34dp" android:backgroundTint="#3498DB" android:text="LEARN" android:textColor="#FFFFFF" android:textSize="11sp" />
+            </LinearLayout>
+
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:orientation="horizontal" android:paddingVertical="2dp">
+                <TextView android:layout_width="95dp" android:layout_height="wrap_content" android:text="PRESET 3 (A3)" android:textColor="#333333" android:textSize="12sp" android:textStyle="bold" />
+                <TextView android:id="@+id/presetLbl3" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="Not set" android:textColor="#7F8C8D" android:textSize="12sp" />
+                <Button android:id="@+id/learnBtn3" android:layout_width="wrap_content" android:layout_height="34dp" android:backgroundTint="#3498DB" android:text="LEARN" android:textColor="#FFFFFF" android:textSize="11sp" />
+            </LinearLayout>
+
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:orientation="horizontal" android:paddingVertical="2dp">
+                <TextView android:layout_width="95dp" android:layout_height="wrap_content" android:text="PRESET 4 (A4)" android:textColor="#333333" android:textSize="12sp" android:textStyle="bold" />
+                <TextView android:id="@+id/presetLbl4" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="Not set" android:textColor="#7F8C8D" android:textSize="12sp" />
+                <Button android:id="@+id/learnBtn4" android:layout_width="wrap_content" android:layout_height="34dp" android:backgroundTint="#3498DB" android:text="LEARN" android:textColor="#FFFFFF" android:textSize="11sp" />
+            </LinearLayout>
+
             <TextView
-                android:layout_width="80dp"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="PRESET 4"
-                android:textColor="#333333"
+                android:paddingTop="8dp"
+                android:paddingBottom="4dp"
+                android:text="BANK B (PRESETS 5 - 8)"
+                android:textColor="#27AE60"
+                android:textSize="11sp"
                 android:textStyle="bold" />
+
+            <!-- Preset 5..8 -->
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:orientation="horizontal" android:paddingVertical="2dp">
+                <TextView android:layout_width="95dp" android:layout_height="wrap_content" android:text="PRESET 5 (B1)" android:textColor="#333333" android:textSize="12sp" android:textStyle="bold" />
+                <TextView android:id="@+id/presetLbl5" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="Not set" android:textColor="#7F8C8D" android:textSize="12sp" />
+                <Button android:id="@+id/learnBtn5" android:layout_width="wrap_content" android:layout_height="34dp" android:backgroundTint="#3498DB" android:text="LEARN" android:textColor="#FFFFFF" android:textSize="11sp" />
+            </LinearLayout>
+
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:orientation="horizontal" android:paddingVertical="2dp">
+                <TextView android:layout_width="95dp" android:layout_height="wrap_content" android:text="PRESET 6 (B2)" android:textColor="#333333" android:textSize="12sp" android:textStyle="bold" />
+                <TextView android:id="@+id/presetLbl6" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="Not set" android:textColor="#7F8C8D" android:textSize="12sp" />
+                <Button android:id="@+id/learnBtn6" android:layout_width="wrap_content" android:layout_height="34dp" android:backgroundTint="#3498DB" android:text="LEARN" android:textColor="#FFFFFF" android:textSize="11sp" />
+            </LinearLayout>
+
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:orientation="horizontal" android:paddingVertical="2dp">
+                <TextView android:layout_width="95dp" android:layout_height="wrap_content" android:text="PRESET 7 (B3)" android:textColor="#333333" android:textSize="12sp" android:textStyle="bold" />
+                <TextView android:id="@+id/presetLbl7" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="Not set" android:textColor="#7F8C8D" android:textSize="12sp" />
+                <Button android:id="@+id/learnBtn7" android:layout_width="wrap_content" android:layout_height="34dp" android:backgroundTint="#3498DB" android:text="LEARN" android:textColor="#FFFFFF" android:textSize="11sp" />
+            </LinearLayout>
+
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:orientation="horizontal" android:paddingVertical="2dp">
+                <TextView android:layout_width="95dp" android:layout_height="wrap_content" android:text="PRESET 8 (B4)" android:textColor="#333333" android:textSize="12sp" android:textStyle="bold" />
+                <TextView android:id="@+id/presetLbl8" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="Not set" android:textColor="#7F8C8D" android:textSize="12sp" />
+                <Button android:id="@+id/learnBtn8" android:layout_width="wrap_content" android:layout_height="34dp" android:backgroundTint="#3498DB" android:text="LEARN" android:textColor="#FFFFFF" android:textSize="11sp" />
+            </LinearLayout>
+
             <TextView
-                android:id="@+id/presetLbl4"
-                android:layout_width="0dp"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:text="Not set"
-                android:textColor="#7F8C8D" />
-            <Button
-                android:id="@+id/learnBtn4"
-                android:layout_width="wrap_content"
-                android:layout_height="38dp"
-                android:backgroundTint="#3498DB"
-                android:text="LEARN"
-                android:textColor="#FFFFFF"
-                android:textSize="12sp" />
+                android:paddingTop="8dp"
+                android:paddingBottom="4dp"
+                android:text="SPARK 2 LOOPER"
+                android:textColor="#8E44AD"
+                android:textSize="11sp"
+                android:textStyle="bold" />
+
+            <!-- Looper Controls -->
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:orientation="horizontal" android:paddingVertical="2dp">
+                <TextView android:layout_width="95dp" android:layout_height="wrap_content" android:text="REC / DUB" android:textColor="#333333" android:textSize="12sp" android:textStyle="bold" />
+                <TextView android:id="@+id/looperLblRecDub" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="Not set" android:textColor="#7F8C8D" android:textSize="12sp" />
+                <Button android:id="@+id/learnBtnRecDub" android:layout_width="wrap_content" android:layout_height="34dp" android:backgroundTint="#8E44AD" android:text="LEARN" android:textColor="#FFFFFF" android:textSize="11sp" />
+            </LinearLayout>
+
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:orientation="horizontal" android:paddingVertical="2dp">
+                <TextView android:layout_width="95dp" android:layout_height="wrap_content" android:text="PLAY / STOP" android:textColor="#333333" android:textSize="12sp" android:textStyle="bold" />
+                <TextView android:id="@+id/looperLblPlayStop" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="Not set" android:textColor="#7F8C8D" android:textSize="12sp" />
+                <Button android:id="@+id/learnBtnPlayStop" android:layout_width="wrap_content" android:layout_height="34dp" android:backgroundTint="#8E44AD" android:text="LEARN" android:textColor="#FFFFFF" android:textSize="11sp" />
+            </LinearLayout>
+
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:orientation="horizontal" android:paddingVertical="2dp">
+                <TextView android:layout_width="95dp" android:layout_height="wrap_content" android:text="UNDO / REDO" android:textColor="#333333" android:textSize="12sp" android:textStyle="bold" />
+                <TextView android:id="@+id/looperLblUndoRedo" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="Not set" android:textColor="#7F8C8D" android:textSize="12sp" />
+                <Button android:id="@+id/learnBtnUndoRedo" android:layout_width="wrap_content" android:layout_height="34dp" android:backgroundTint="#8E44AD" android:text="LEARN" android:textColor="#FFFFFF" android:textSize="11sp" />
+            </LinearLayout>
+
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:orientation="horizontal" android:paddingVertical="2dp">
+                <TextView android:layout_width="95dp" android:layout_height="wrap_content" android:text="CLEAR" android:textColor="#333333" android:textSize="12sp" android:textStyle="bold" />
+                <TextView android:id="@+id/looperLblClear" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="Not set" android:textColor="#7F8C8D" android:textSize="12sp" />
+                <Button android:id="@+id/learnBtnClear" android:layout_width="wrap_content" android:layout_height="34dp" android:backgroundTint="#8E44AD" android:text="LEARN" android:textColor="#FFFFFF" android:textSize="11sp" />
+            </LinearLayout>
+
         </LinearLayout>
-    </LinearLayout>
+    </ScrollView>
 
     <Button
         android:id="@+id/saveBtn"
         android:layout_width="match_parent"
-        android:layout_height="44dp"
-        android:layout_marginTop="10dp"
+        android:layout_height="42dp"
+        android:layout_marginTop="8dp"
         android:backgroundTint="#2ECC71"
         android:text="SAVE CONFIGURATION"
         android:textColor="#FFFFFF"
@@ -234,8 +243,8 @@
         android:id="@+id/logScroll"
         android:layout_width="match_parent"
         android:layout_height="0dp"
-        android:layout_marginTop="10dp"
-        android:layout_weight="1"
+        android:layout_marginTop="8dp"
+        android:layout_weight="0.7"
         android:background="#FFFFFF"
         android:padding="8dp">
 

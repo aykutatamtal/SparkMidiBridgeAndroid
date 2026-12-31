@@ -27,6 +27,7 @@ import java.util.UUID
 class SparkBleManager(
     private val context: Context,
     private val onStatusChanged: (SparkStatus, String) -> Unit,
+    private val onLooperStateChanged: (LooperState) -> Unit,
     private val onLog: (String) -> Unit
 ) {
     enum class SparkStatus {
@@ -36,6 +37,15 @@ class SparkBleManager(
         ONLINE
     }
 
+    enum class LooperState {
+        EMPTY,
+        COUNT_IN,
+        RECORDING,
+        PLAYING,
+        STOPPED,
+        DUBBING
+    }
+
     companion object {
         val WRITE_UUID: UUID = UUID.fromString("0000ffc1-0000-1000-8000-00805f9b34fb")
         val NOTIFY_UUID: UUID = UUID.fromString("0000ffc2-0000-1000-8000-00805f9b34fb")
@@ -43,6 +53,19 @@ class SparkBleManager(
         val SPARK_MAC_PREFIXES = listOf("F7:EB:ED", "08:EB:ED")
         private const val SCAN_INTERVAL_MS = 5000L
         private const val SCAN_DURATION_MS = 4000L
+
+        // Spark 2 Looper subcommands (0x0175)
+        const val LOOPER_CMD_COUNT_IN: Byte = 0x02
+        const val LOOPER_CMD_REC: Byte = 0x04
+        const val LOOPER_CMD_STOP_REC: Byte = 0x05
+        const val LOOPER_CMD_REC_COMPLETE: Byte = 0x07
+        const val LOOPER_CMD_PLAY: Byte = 0x08
+        const val LOOPER_CMD_STOP: Byte = 0x09
+        const val LOOPER_CMD_CLEAR: Byte = 0x0A
+        const val LOOPER_CMD_DUB: Byte = 0x0B
+        const val LOOPER_CMD_STOP_DUB: Byte = 0x0C
+        const val LOOPER_CMD_UNDO: Byte = 0x0D
+        const val LOOPER_CMD_REDO: Byte = 0x0E
     }
 
     private val handler = Handler(Looper.getMainLooper())
@@ -59,6 +82,11 @@ class SparkBleManager(
     private var detectedModelName = "SPARK"
     private var seq = 0
     private var maxWriteChunk = 20
+
+    private var looperState = LooperState.EMPTY
+    private var canRedo = false
+    private val rxChunkBuffer = mutableListOf<Byte>()
+    private var inRxFrame = false
 
     fun start() {
         if (isRunning) return
@@ -171,12 +199,21 @@ class SparkBleManager(
     private fun disconnect() {
         writeCharacteristic = null
         isConnectingOrConnected = false
+        rxChunkBuffer.clear()
+        inRxFrame = false
+        updateLooperState(LooperState.EMPTY)
+        canRedo = false
         try {
             gatt?.disconnect()
             gatt?.close()
         } catch (_: Exception) {
         }
         gatt = null
+    }
+
+    private fun updateLooperState(newState: LooperState) {
+        looperState = newState
+        handler.post { onLooperStateChanged(newState) }
     }
 
     private val gattCallback = object : BluetoothGattCallback() {
@@ -274,8 +311,7 @@ class SparkBleManager(
         ) {
             @Suppress("DEPRECATION")
             val data = characteristic.value ?: return
-            val hex = data.joinToString(" ") { "%02X".format(it) }
-            onLog("Spark RX: $hex")
+            handleRxBytes(data)
         }
 
         override fun onCharacteristicChanged(
@@ -283,8 +319,60 @@ class SparkBleManager(
             characteristic: BluetoothGattCharacteristic,
             value: ByteArray
         ) {
-            val hex = value.joinToString(" ") { "%02X".format(it) }
-            onLog("Spark RX: $hex")
+            handleRxBytes(value)
+        }
+    }
+
+    private fun handleRxBytes(data: ByteArray) {
+        val hex = data.joinToString(" ") { "%02X".format(it) }
+        onLog("Spark RX: $hex")
+
+        for (b in data) {
+            val ub = b.toInt() and 0xFF
+            if (ub == 0xF0) {
+                rxChunkBuffer.clear()
+                rxChunkBuffer.add(b)
+                inRxFrame = true
+            } else if (inRxFrame) {
+                rxChunkBuffer.add(b)
+                if (ub == 0xF7) {
+                    inRxFrame = false
+                    parseRxFrame(rxChunkBuffer.toByteArray())
+                    rxChunkBuffer.clear()
+                } else if (rxChunkBuffer.size > 512) {
+                    inRxFrame = false
+                    rxChunkBuffer.clear()
+                }
+            }
+        }
+    }
+
+    private fun parseRxFrame(frame: ByteArray) {
+        // Frame: F0 01 <seq> <checksum> <cmd> <sub> <packedData...> F7
+        if (frame.size < 8) return
+        val cmd = frame[4].toInt() and 0xFF
+        val sub = frame[5].toInt() and 0xFF
+        if (cmd == 0x03 && sub == 0x75 && frame.size >= 9) {
+            val stateByte = frame[7]
+            val newState = when (stateByte) {
+                LOOPER_CMD_COUNT_IN -> LooperState.COUNT_IN
+                LOOPER_CMD_REC -> {
+                    canRedo = false
+                    LooperState.RECORDING
+                }
+                LOOPER_CMD_STOP_REC, LOOPER_CMD_REC_COMPLETE, LOOPER_CMD_PLAY, LOOPER_CMD_STOP_DUB -> LooperState.PLAYING
+                LOOPER_CMD_STOP -> LooperState.STOPPED
+                LOOPER_CMD_CLEAR -> {
+                    canRedo = false
+                    LooperState.EMPTY
+                }
+                LOOPER_CMD_DUB -> {
+                    canRedo = false
+                    LooperState.DUBBING
+                }
+                else -> return
+            }
+            updateLooperState(newState)
         }
     }
 
@@ -294,6 +382,7 @@ class SparkBleManager(
      */
     private fun buildSparkPacket(payload: ByteArray): ByteArray {
         seq = (seq + 1) % 255
+        if (seq == 0) seq = 1
         val msg = ByteArray(4 + payload.size)
         msg[0] = 0xF0.toByte()
         msg[1] = 0x01.toByte()
@@ -309,14 +398,41 @@ class SparkBleManager(
         return header + msg
     }
 
-    fun sendPreset(presetIndex: Int) {
-        val currentGatt = gatt
-        val char = writeCharacteristic
-        if (currentGatt == null || char == null) {
-            onLog("Action: PRESET ${presetIndex + 1} -> Spark not connected")
-            return
+    /**
+     * Encodes 7-bit packed payload with XOR checksum for Spark 2 commands like 0x0175.
+     */
+    private fun buildSpark7BitPacket(cmd: Byte, sub: Byte, rawData: ByteArray): ByteArray {
+        val packed = mutableListOf<Byte>()
+        var i = 0
+        while (i < rawData.size) {
+            val end = minOf(i + 7, rawData.size)
+            var bits8 = 0
+            for (j in i until end) {
+                if ((rawData[j].toInt() and 0x80) != 0) {
+                    bits8 = bits8 or (1 shl (j - i))
+                }
+            }
+            packed.add(bits8.toByte())
+            for (j in i until end) {
+                packed.add((rawData[j].toInt() and 0x7F).toByte())
+            }
+            i = end
         }
+        var checksum = 0
+        for (b in packed) {
+            checksum = checksum xor (b.toInt() and 0xFF)
+        }
+        val payload = ByteArray(3 + packed.size)
+        payload[0] = checksum.toByte()
+        payload[1] = cmd
+        payload[2] = sub
+        for (idx in packed.indices) {
+            payload[3 + idx] = packed[idx]
+        }
+        return buildSparkPacket(payload)
+    }
 
+    fun sendPreset(presetIndex: Int) {
         val dirByte: Byte = if (isGoOrMini) 0x00 else 0x15
         val payload = byteArrayOf(
             dirByte,
@@ -327,6 +443,74 @@ class SparkBleManager(
             presetIndex.toByte()
         )
         val packet = buildSparkPacket(payload)
+        val bankLabel = if (presetIndex < 4) "A${presetIndex + 1}" else "B${presetIndex - 3}"
+        writePacket(packet, "PRESET ${presetIndex + 1} ($bankLabel)")
+    }
+
+    fun sendLooperCommand(subCmd: Byte, label: String) {
+        val packet = buildSpark7BitPacket(0x01, 0x75, byteArrayOf(subCmd))
+        writePacket(packet, "LOOPER $label")
+    }
+
+    fun triggerLooperRecDub() {
+        when (looperState) {
+            LooperState.EMPTY -> {
+                canRedo = false
+                sendLooperCommand(LOOPER_CMD_REC, "REC")
+                updateLooperState(LooperState.RECORDING)
+            }
+            LooperState.RECORDING, LooperState.COUNT_IN -> {
+                sendLooperCommand(LOOPER_CMD_STOP_REC, "STOP REC")
+                updateLooperState(LooperState.PLAYING)
+            }
+            LooperState.PLAYING, LooperState.STOPPED -> {
+                canRedo = false
+                sendLooperCommand(LOOPER_CMD_DUB, "DUB")
+                updateLooperState(LooperState.DUBBING)
+            }
+            LooperState.DUBBING -> {
+                sendLooperCommand(LOOPER_CMD_STOP_DUB, "STOP DUB")
+                updateLooperState(LooperState.PLAYING)
+            }
+        }
+    }
+
+    fun triggerLooperPlayStop() {
+        when (looperState) {
+            LooperState.PLAYING, LooperState.DUBBING, LooperState.RECORDING, LooperState.COUNT_IN -> {
+                sendLooperCommand(LOOPER_CMD_STOP, "STOP")
+                updateLooperState(LooperState.STOPPED)
+            }
+            LooperState.STOPPED, LooperState.EMPTY -> {
+                sendLooperCommand(LOOPER_CMD_PLAY, "PLAY")
+                updateLooperState(LooperState.PLAYING)
+            }
+        }
+    }
+
+    fun triggerLooperUndoRedo() {
+        if (canRedo) {
+            sendLooperCommand(LOOPER_CMD_REDO, "REDO")
+            canRedo = false
+        } else {
+            sendLooperCommand(LOOPER_CMD_UNDO, "UNDO")
+            canRedo = true
+        }
+    }
+
+    fun triggerLooperClear() {
+        canRedo = false
+        sendLooperCommand(LOOPER_CMD_CLEAR, "CLEAR")
+        updateLooperState(LooperState.EMPTY)
+    }
+
+    private fun writePacket(packet: ByteArray, actionLabel: String) {
+        val currentGatt = gatt
+        val char = writeCharacteristic
+        if (currentGatt == null || char == null) {
+            onLog("Action: $actionLabel -> Spark not connected")
+            return
+        }
 
         val writeType = if ((char.properties and BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE) != 0) {
             BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE
@@ -367,7 +551,7 @@ class SparkBleManager(
                 }
             }
             if (allOk) {
-                onLog("Action: PRESET ${presetIndex + 1} -> Sent")
+                onLog("Action: $actionLabel -> Sent")
             } else {
                 onLog("Send Error: GATT write returned false")
             }

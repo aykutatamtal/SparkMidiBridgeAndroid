@@ -21,21 +21,28 @@ import org.json.JSONObject
 
 class MainActivity : AppCompatActivity() {
 
+    private data class LearnSlot(
+        val actionKey: String,
+        val labelView: TextView,
+        val button: Button,
+        val defaultColorHex: String
+    )
+
     private lateinit var midiSpinner: Spinner
     private lateinit var refreshBtn: Button
     private lateinit var pedalStatusLbl: TextView
     private lateinit var sparkStatusLbl: TextView
+    private lateinit var looperStatusLbl: TextView
     private lateinit var saveBtn: Button
     private lateinit var logScroll: ScrollView
     private lateinit var logText: TextView
 
-    private lateinit var presetLabels: List<TextView>
-    private lateinit var learnButtons: List<Button>
+    private lateinit var learnSlots: List<LearnSlot>
 
     private lateinit var sparkManager: SparkBleManager
     private lateinit var midiManager: MidiBridgeManager
 
-    private val midiMap = mutableMapOf<String, String>() // midiKey -> "PRESET 1".."PRESET 4"
+    private val midiMap = mutableMapOf<String, String>() // midiKey -> actionKey
     private var learnTarget: String? = null
     private var deviceList = listOf("Auto-detect")
     private var currentSpinnerSelection = "Auto-detect"
@@ -43,6 +50,11 @@ class MainActivity : AppCompatActivity() {
     companion object {
         private const val PREFS_NAME = "spark_config"
         private const val KEY_MIDI_MAP = "midi_map"
+
+        private const val ACTION_LOOPER_REC_DUB = "LOOPER REC_DUB"
+        private const val ACTION_LOOPER_PLAY_STOP = "LOOPER PLAY_STOP"
+        private const val ACTION_LOOPER_UNDO_REDO = "LOOPER UNDO_REDO"
+        private const val ACTION_LOOPER_CLEAR = "LOOPER CLEAR"
     }
 
     private val permissionLauncher = registerForActivityResult(
@@ -64,21 +76,24 @@ class MainActivity : AppCompatActivity() {
         refreshBtn = findViewById(R.id.refreshBtn)
         pedalStatusLbl = findViewById(R.id.pedalStatusLbl)
         sparkStatusLbl = findViewById(R.id.sparkStatusLbl)
+        looperStatusLbl = findViewById(R.id.looperStatusLbl)
         saveBtn = findViewById(R.id.saveBtn)
         logScroll = findViewById(R.id.logScroll)
         logText = findViewById(R.id.logText)
 
-        presetLabels = listOf(
-            findViewById(R.id.presetLbl1),
-            findViewById(R.id.presetLbl2),
-            findViewById(R.id.presetLbl3),
-            findViewById(R.id.presetLbl4)
-        )
-        learnButtons = listOf(
-            findViewById(R.id.learnBtn1),
-            findViewById(R.id.learnBtn2),
-            findViewById(R.id.learnBtn3),
-            findViewById(R.id.learnBtn4)
+        learnSlots = listOf(
+            LearnSlot("PRESET 1", findViewById(R.id.presetLbl1), findViewById(R.id.learnBtn1), "#3498DB"),
+            LearnSlot("PRESET 2", findViewById(R.id.presetLbl2), findViewById(R.id.learnBtn2), "#3498DB"),
+            LearnSlot("PRESET 3", findViewById(R.id.presetLbl3), findViewById(R.id.learnBtn3), "#3498DB"),
+            LearnSlot("PRESET 4", findViewById(R.id.presetLbl4), findViewById(R.id.learnBtn4), "#3498DB"),
+            LearnSlot("PRESET 5", findViewById(R.id.presetLbl5), findViewById(R.id.learnBtn5), "#3498DB"),
+            LearnSlot("PRESET 6", findViewById(R.id.presetLbl6), findViewById(R.id.learnBtn6), "#3498DB"),
+            LearnSlot("PRESET 7", findViewById(R.id.presetLbl7), findViewById(R.id.learnBtn7), "#3498DB"),
+            LearnSlot("PRESET 8", findViewById(R.id.presetLbl8), findViewById(R.id.learnBtn8), "#3498DB"),
+            LearnSlot(ACTION_LOOPER_REC_DUB, findViewById(R.id.looperLblRecDub), findViewById(R.id.learnBtnRecDub), "#8E44AD"),
+            LearnSlot(ACTION_LOOPER_PLAY_STOP, findViewById(R.id.looperLblPlayStop), findViewById(R.id.learnBtnPlayStop), "#8E44AD"),
+            LearnSlot(ACTION_LOOPER_UNDO_REDO, findViewById(R.id.looperLblUndoRedo), findViewById(R.id.learnBtnUndoRedo), "#8E44AD"),
+            LearnSlot(ACTION_LOOPER_CLEAR, findViewById(R.id.looperLblClear), findViewById(R.id.learnBtnClear), "#8E44AD")
         )
 
         loadConfig()
@@ -97,6 +112,20 @@ class MainActivity : AppCompatActivity() {
                             SparkBleManager.SparkStatus.DISCONNECTED -> Color.parseColor("#C0392B")
                         }
                     )
+                }
+            },
+            onLooperStateChanged = { state ->
+                runOnUiThread {
+                    val (label, color) = when (state) {
+                        SparkBleManager.LooperState.EMPTY -> "LOOP: EMPTY" to "#7F8C8D"
+                        SparkBleManager.LooperState.COUNT_IN -> "LOOP: COUNT" to "#F39C12"
+                        SparkBleManager.LooperState.RECORDING -> "LOOP: REC" to "#C0392B"
+                        SparkBleManager.LooperState.DUBBING -> "LOOP: DUB" to "#8E44AD"
+                        SparkBleManager.LooperState.PLAYING -> "LOOP: PLAY" to "#27AE60"
+                        SparkBleManager.LooperState.STOPPED -> "LOOP: STOP" to "#2C3E50"
+                    }
+                    looperStatusLbl.text = label
+                    looperStatusLbl.setTextColor(Color.parseColor(color))
                 }
             },
             onLog = { msg -> appendLog(msg) }
@@ -146,8 +175,8 @@ class MainActivity : AppCompatActivity() {
             midiManager.refreshDevices()
         }
 
-        learnButtons.forEachIndexed { idx, btn ->
-            btn.setOnClickListener { startLearn("PRESET ${idx + 1}", idx) }
+        learnSlots.forEach { slot ->
+            slot.button.setOnClickListener { startLearn(slot) }
         }
 
         saveBtn.setOnClickListener { saveConfig() }
@@ -198,18 +227,24 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun startLearn(target: String, index: Int) {
-        learnTarget = target
+    private fun startLearn(slot: LearnSlot) {
+        if (learnTarget == slot.actionKey) {
+            learnTarget = null
+            resetLearnButtons()
+            appendLog("Learn cancelled.")
+            return
+        }
+        learnTarget = slot.actionKey
         resetLearnButtons()
-        learnButtons[index].text = "WAITING..."
-        learnButtons[index].backgroundTintList = ColorStateList.valueOf(Color.parseColor("#E67E22"))
-        appendLog("Press a pedal button to learn $target...")
+        slot.button.text = "CANCEL"
+        slot.button.backgroundTintList = ColorStateList.valueOf(Color.parseColor("#E67E22"))
+        appendLog("Press a pedal button to learn ${slot.actionKey}...")
     }
 
     private fun resetLearnButtons() {
-        learnButtons.forEach { btn ->
-            btn.text = "LEARN"
-            btn.backgroundTintList = ColorStateList.valueOf(Color.parseColor("#3498DB"))
+        learnSlots.forEach { slot ->
+            slot.button.text = "LEARN"
+            slot.button.backgroundTintList = ColorStateList.valueOf(Color.parseColor(slot.defaultColorHex))
         }
     }
 
@@ -225,20 +260,25 @@ class MainActivity : AppCompatActivity() {
             return
         }
 
-        val action = midiMap[midiKey]
-        if (action != null && action.startsWith("PRESET ")) {
-            val presetIdx = action.removePrefix("PRESET ").toIntOrNull()?.minus(1)
-            if (presetIdx != null && presetIdx in 0..3) {
-                sparkManager.sendPreset(presetIdx)
+        val action = midiMap[midiKey] ?: return
+        when {
+            action.startsWith("PRESET ") -> {
+                val presetIdx = action.removePrefix("PRESET ").toIntOrNull()?.minus(1)
+                if (presetIdx != null && presetIdx in 0..7) {
+                    sparkManager.sendPreset(presetIdx)
+                }
             }
+            action == ACTION_LOOPER_REC_DUB -> sparkManager.triggerLooperRecDub()
+            action == ACTION_LOOPER_PLAY_STOP -> sparkManager.triggerLooperPlayStop()
+            action == ACTION_LOOPER_UNDO_REDO -> sparkManager.triggerLooperUndoRedo()
+            action == ACTION_LOOPER_CLEAR -> sparkManager.triggerLooperClear()
         }
     }
 
     private fun refreshUiLabels() {
-        for (i in 0 until 4) {
-            val target = "PRESET ${i + 1}"
-            val mapped = midiMap.entries.filter { it.value == target }.map { it.key }
-            presetLabels[i].text = if (mapped.isEmpty()) "Not set" else mapped.joinToString(", ")
+        for (slot in learnSlots) {
+            val mapped = midiMap.entries.filter { it.value == slot.actionKey }.map { it.key }
+            slot.labelView.text = if (mapped.isEmpty()) "Not set" else mapped.joinToString(", ")
         }
     }
 
